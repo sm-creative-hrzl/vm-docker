@@ -175,11 +175,11 @@ jobs:
               run: |
                   # Unattended install: the live-server installer asks "Continue with
                   # autoinstall? (yes|no)" on the console unless `autoinstall` is on the kernel
-                  # cmdline, so type "yes" until the installed system accepts our login.
+                  # cmdline, so type "yes" (keys z,e,s: Swiss QWERTZ swaps y and z) until the installed system accepts our login.
                   # Host keys differ between installer and installed OS, hence no known_hosts.
                   SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5"
                   sendkeys() {
-                    for k in y e s ret; do
+                    for k in z e s ret; do # QEMU sends US scancodes; the Swiss (QWERTZ) layout turns "z" into "y"
                       curl -fsSk -X PUT -H "Authorization: PVEAPIToken=${PVE_TOKEN}" \
                         --data-urlencode "key=${k}" \
                         "${PVE_API_URL%/}/api2/json/nodes/${PVE_NODE}/qemu/${VMID}/sendkey" >/dev/null || true
