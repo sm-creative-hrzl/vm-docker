@@ -18,7 +18,7 @@ vm_disk_size = 100   # GiB
 
 # --- ISO / storage / network ------------------------------------------------
 iso_datastore_id       = "local"
-iso_file_name          = "ubuntu-26-04-live-server-amd64.iso"
+iso_file_name          = "ubuntu-26.04-live-server-amd64.iso"
 vm_datastore_id        = "local-lvm"
 cloudinit_datastore_id = "local-lvm"
 network_bridge         = "vmbr0"
