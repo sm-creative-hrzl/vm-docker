@@ -26,8 +26,10 @@ XKBVARIANT=""
 XKBOPTIONS=""
 BACKSPACE="guess"
 KB
-localectl set-keymap sg || true
-setupcon --save-only 2>/dev/null || true
+# Ubuntu's console uses console-setup (/etc/default/keyboard), not vconsole.conf.
+dpkg-reconfigure -f noninteractive keyboard-configuration
+setupcon --force --save 2>/dev/null || true   # apply to the current console without a reboot
+localectl set-x11-keymap ch pc105 2>/dev/null || true
 
 # --- User -------------------------------------------------------------------
 id "$VM_USER" &>/dev/null || useradd -m -s /bin/bash "$VM_USER"

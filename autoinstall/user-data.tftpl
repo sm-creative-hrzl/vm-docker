@@ -18,5 +18,10 @@ autoinstall:
       name: direct
   packages:
     - qemu-guest-agent
+  late-commands:
+    # Belt and braces: force the Swiss German keyboard into the installed system.
+    - |
+      printf 'XKBMODEL="pc105"\nXKBLAYOUT="ch"\nXKBVARIANT=""\nXKBOPTIONS=""\nBACKSPACE="guess"\n' > /target/etc/default/keyboard
+    - curtin in-target --target=/target -- dpkg-reconfigure -f noninteractive keyboard-configuration
   updates: security
   shutdown: reboot

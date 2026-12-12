@@ -3,6 +3,11 @@
 # with scripts/provision.sh)
 ###############################################################################
 
+# Changes when the autoinstall template changes; forces the snippet to be re-uploaded.
+resource "terraform_data" "user_data_template" {
+  input = filesha256("${path.module}/autoinstall/user-data.tftpl")
+}
+
 # Ubuntu autoinstall config, attached to the VM as a cloud-init (NoCloud) drive.
 # Needs the datastore to have "snippets" content enabled (Datacenter > Storage).
 resource "proxmox_virtual_environment_file" "user_data" {
@@ -20,9 +25,11 @@ resource "proxmox_virtual_environment_file" "user_data" {
   }
 
   # bcrypt() salts randomly, so the content differs on every plan. provision.sh
-  # sets the real password anyway; taint this resource to regenerate.
+  # sets the real password anyway; the snippet is only re-uploaded when the
+  # template file changes.
   lifecycle {
-    ignore_changes = [source_raw]
+    ignore_changes       = [source_raw]
+    replace_triggered_by = [terraform_data.user_data_template]
   }
 }
 
