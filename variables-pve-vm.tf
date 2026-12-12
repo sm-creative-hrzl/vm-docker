@@ -110,3 +110,8 @@ variable "vlan_id" {
   description = "Optional VLAN tag. null disables tagging."
   type        = number
 }
+
+variable "agent_timeout" {
+  description = "How long Terraform waits for the QEMU guest agent on create (short: the installer ISO has no agent)."
+  type        = string
+}

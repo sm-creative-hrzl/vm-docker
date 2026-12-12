@@ -25,4 +25,5 @@ network_bridge         = "vmbr0"
 vlan_id                = null
 
 # --- Apps -------------------------------------------------------------------
-base_domain = "lab.smcreative.ch"
+base_domain   = "lab.smcreative.ch"
+agent_timeout = "1s" # no guest agent until provision.sh has run

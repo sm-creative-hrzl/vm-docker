@@ -4,10 +4,11 @@
 ###############################################################################
 
 module "docker_host" {
-  source = "github.com/sm-creative-hrzl/pve-vm-module//pve-vm?ref=v2.1.1"
+  source = "github.com/sm-creative-hrzl/pve-vm-module//pve-vm?ref=feat/ubuntu-provision-template"
 
   pve_node      = var.pve_node
   vm_type       = var.vm_type
+  agent_timeout = var.agent_timeout
   workload_name = var.workload_name
   description   = var.description
   tags          = var.common_tags
