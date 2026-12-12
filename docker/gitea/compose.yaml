@@ -1,0 +1,26 @@
+services:
+  gitea:
+    image: gitea/gitea:1.24
+    restart: unless-stopped
+    environment:
+      GITEA__server__DOMAIN: git.${BASE_DOMAIN}
+      GITEA__server__ROOT_URL: http://git.${BASE_DOMAIN}/
+      GITEA__server__SSH_DOMAIN: git.${BASE_DOMAIN}
+      GITEA__server__SSH_PORT: "2222"
+    volumes:
+      - gitea-data:/data
+    ports:
+      - "2222:22"
+    networks: [proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.gitea.rule: Host(`git.${BASE_DOMAIN}`)
+      traefik.http.routers.gitea.entrypoints: web
+      traefik.http.services.gitea.loadbalancer.server.port: "3000"
+
+volumes:
+  gitea-data:
+
+networks:
+  proxy:
+    external: true
