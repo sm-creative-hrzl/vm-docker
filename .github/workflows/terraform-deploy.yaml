@@ -12,9 +12,9 @@ on:
                 default: "input.tfvars"
                 type: string
             provision:
-                description: "After apply, run scripts/provision.sh on the VM over SSH (only after the Ubuntu install is finished)"
+                description: "After apply, wait for the unattended Ubuntu install, then run scripts/provision.sh on the VM over SSH"
                 required: false
-                default: false
+                default: true
                 type: boolean
 
 # Prevent overlapping applies from racing on the same state.
@@ -32,6 +32,8 @@ env:
     TF_VAR_pve_api_url: ${{ vars.PVE_API_URL }}
     TF_VAR_pve_token_id: ${{ vars.PVE_TOKEN_ID }}
     TF_VAR_pve_token_secret: ${{ secrets.PVE_TOKEN_SECRET }}
+    TF_VAR_vm_user: ${{ secrets.VM_USER }}
+    TF_VAR_vm_password: ${{ secrets.VM_PASSWORD }}
     # MinIO backend credentials
     AWS_ACCESS_KEY_ID: ${{ secrets.MINIO_ACCESS_KEY }}
     AWS_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_KEY }}
@@ -150,7 +152,8 @@ jobs:
         runs-on: [self-hosted]
         # VM_USER / VM_PASSWORD are organisation secrets. The VM IP is looked up by
         # scripts/find-vm-ip.sh (guest agent, else the runner's ARP table by MAC);
-        # the optional VM_HOST org variable overrides it.
+        # the optional VM_HOST org variable overrides it. The OS itself is installed
+        # unattended from the autoinstall snippet created by Terraform.
         # Requires `sshpass` on the runner.
         env:
             VM_HOST: ${{ vars.VM_HOST }}
@@ -167,19 +170,41 @@ jobs:
             - name: Checkout
               uses: actions/checkout@v7
 
-            - name: Resolve VM IP
+            - name: Wait for install and resolve VM IP
               run: |
-                  if [[ -z "${VM_HOST}" ]]; then
-                    VM_HOST=$(scripts/find-vm-ip.sh)
-                  fi
-                  echo "VM_HOST=${VM_HOST}" >> "$GITHUB_ENV"
+                  # Unattended install: the live-server installer asks "Continue with
+                  # autoinstall? (yes|no)" on the console unless `autoinstall` is on the kernel
+                  # cmdline, so type "yes" until the installed system accepts our login.
+                  # Host keys differ between installer and installed OS, hence no known_hosts.
+                  SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5"
+                  sendkeys() {
+                    for k in y e s ret; do
+                      curl -fsSk -X PUT -H "Authorization: PVEAPIToken=${PVE_TOKEN}" \
+                        --data-urlencode "key=${k}" \
+                        "${PVE_API_URL%/}/api2/json/nodes/${PVE_NODE}/qemu/${VMID}/sendkey" >/dev/null || true
+                    done
+                  }
+                  start=$(date +%s)
+                  for _ in $(seq 1 90); do # ~30 min
+                    ip="${VM_HOST:-$(TRIES=1 scripts/find-vm-ip.sh 2>/dev/null || true)}"
+                    if [[ -n "${ip}" ]] && sshpass -e ssh ${SSH_OPTS} "${VM_USER}@${ip}" true 2>/dev/null; then
+                      echo "VM_HOST=${ip}" >> "$GITHUB_ENV"
+                      echo "Installed system reachable at ${ip}"
+                      exit 0
+                    fi
+                    # after ~2 min the installer is past GRUB and waiting at the prompt
+                    (( $(date +%s) - start > 120 )) && sendkeys
+                    sleep 20
+                  done
+                  echo "Installed system never became reachable with VM_USER/VM_PASSWORD. Check the VM console." >&2
+                  exit 1
 
             - name: Provision VM
               run: |
                   for v in VM_HOST VM_USER VM_PASSWORD; do
                     [[ -n "${!v}" ]] || { echo "Missing ${v} (organisation variable/secret)." >&2; exit 1; }
                   done
-                  SSH_OPTS="-o StrictHostKeyChecking=accept-new"
+                  SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
                   sshpass -e ssh ${SSH_OPTS} "${VM_USER}@${VM_HOST}" "rm -rf /tmp/vm-docker && mkdir -p /tmp/vm-docker"
                   sshpass -e scp ${SSH_OPTS} -r scripts docker "${VM_USER}@${VM_HOST}:/tmp/vm-docker/"
                   # sudo reads the password from stdin; provision.sh gets the secrets via the environment.

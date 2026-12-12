@@ -1,4 +1,4 @@
-# pve_api_url, pve_token_id and pve_token_secret come from the workflow env (TF_VAR_*).
+# pve_api_url, pve_token_id, pve_token_secret, vm_user and vm_password come from the workflow env (TF_VAR_*).
 
 # --- Proxmox ----------------------------------------------------------------
 pve_node         = "pve-nzxt"
@@ -17,6 +17,7 @@ vm_memory    = 12288 # MiB
 vm_disk_size = 100   # GiB
 
 # --- ISO / storage / network ------------------------------------------------
+snippets_datastore_id  = "local" # needs 'snippets' content enabled
 iso_datastore_id       = "local"
 iso_file_name          = "ubuntu-26.04-live-server-amd64.iso"
 vm_datastore_id        = "local-lvm"

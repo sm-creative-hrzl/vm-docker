@@ -36,7 +36,7 @@ PY
   ip neigh show | awk -v m="$mac" 'tolower($5)==m && $1 !~ /:/ {print $1; exit}'
 }
 
-for _ in $(seq 1 18); do
+for _ in $(seq 1 "${TRIES:-18}"); do
   ip=$(from_agent); [[ -n "$ip" ]] || ip=$(from_arp)
   [[ -n "$ip" ]] && { echo "$ip"; exit 0; }
   sleep 10

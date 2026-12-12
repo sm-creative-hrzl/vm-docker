@@ -115,3 +115,20 @@ variable "wait_for_agent_ip" {
   description = "Wait for the QEMU guest agent to report an IP. false: the installer ISO has no agent, so a clean apply must not wait."
   type        = bool
 }
+
+variable "vm_user" {
+  description = "Initial OS user created by the autoinstall (org secret VM_USER via TF_VAR_vm_user)."
+  type        = string
+  sensitive   = true
+}
+
+variable "vm_password" {
+  description = "Initial OS password (org secret VM_PASSWORD via TF_VAR_vm_password)."
+  type        = string
+  sensitive   = true
+}
+
+variable "snippets_datastore_id" {
+  description = "Datastore with 'snippets' content enabled, holding the autoinstall user-data."
+  type        = string
+}
