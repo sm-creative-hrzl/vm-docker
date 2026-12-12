@@ -38,6 +38,7 @@ module "docker_host" {
 
   pve_node          = var.pve_node
   vm_type           = var.vm_type
+  keyboard_layout   = var.keyboard_layout
   user_data_file_id = proxmox_virtual_environment_file.user_data.id
   wait_for_agent_ip = var.wait_for_agent_ip
   workload_name     = var.workload_name

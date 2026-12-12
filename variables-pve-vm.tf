@@ -138,3 +138,8 @@ variable "snippets_datastore_id" {
   description = "Datastore with 'snippets' content enabled, holding the autoinstall user-data."
   type        = string
 }
+
+variable "keyboard_layout" {
+  description = "Proxmox console keyboard layout for the VM (de-ch = Swiss German)."
+  type        = string
+}

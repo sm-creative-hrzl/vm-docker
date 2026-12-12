@@ -28,3 +28,4 @@ vlan_id                = null
 # --- Apps -------------------------------------------------------------------
 base_domain       = "lab.smcreative.ch"
 wait_for_agent_ip = false # no guest agent until provision.sh has run
+keyboard_layout   = "de-ch"
