@@ -111,7 +111,7 @@ variable "vlan_id" {
   type        = number
 }
 
-variable "agent_timeout" {
-  description = "How long Terraform waits for the QEMU guest agent on create (short: the installer ISO has no agent)."
-  type        = string
+variable "wait_for_agent_ip" {
+  description = "Wait for the QEMU guest agent to report an IP. false: the installer ISO has no agent, so a clean apply must not wait."
+  type        = bool
 }

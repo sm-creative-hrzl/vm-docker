@@ -6,12 +6,12 @@
 module "docker_host" {
   source = "github.com/sm-creative-hrzl/pve-vm-module//pve-vm?ref=feat/ubuntu-provision-template"
 
-  pve_node      = var.pve_node
-  vm_type       = var.vm_type
-  agent_timeout = var.agent_timeout
-  workload_name = var.workload_name
-  description   = var.description
-  tags          = var.common_tags
+  pve_node          = var.pve_node
+  vm_type           = var.vm_type
+  wait_for_agent_ip = var.wait_for_agent_ip
+  workload_name     = var.workload_name
+  description       = var.description
+  tags              = var.common_tags
 
   iso_datastore_id = var.iso_datastore_id
   iso_file_name    = var.iso_file_name
