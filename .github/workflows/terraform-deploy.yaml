@@ -95,6 +95,7 @@ jobs:
             vmid: ${{ steps.tf.outputs.vmid }}
             pve_node: ${{ steps.tf.outputs.pve_node }}
             base_domain: ${{ steps.tf.outputs.base_domain }}
+            mac: ${{ steps.tf.outputs.mac }}
         # Pauses here and waits for a reviewer to approve before any step runs.
         # Configure required reviewers at: Settings → Environments → apply-approval
         environment: apply-approval
@@ -141,14 +142,15 @@ jobs:
                   echo "vmid=$(terraform output -raw vmid)" >> "$GITHUB_OUTPUT"
                   echo "pve_node=$(terraform output -raw pve_node)" >> "$GITHUB_OUTPUT"
                   echo "base_domain=$(terraform output -raw base_domain)" >> "$GITHUB_OUTPUT"
+                  echo "mac=$(terraform output -raw mac_address)" >> "$GITHUB_OUTPUT"
 
     provision:
         needs: apply
         if: ${{ inputs.provision }}
         runs-on: [self-hosted]
-        # VM_USER / VM_PASSWORD are organisation secrets. The VM IP is read from the
-        # Proxmox qemu-guest-agent (installed by provision.sh; on a first run before
-        # the agent exists, set the optional VM_HOST org variable instead).
+        # VM_USER / VM_PASSWORD are organisation secrets. The VM IP is looked up by
+        # scripts/find-vm-ip.sh (guest agent, else the runner's ARP table by MAC);
+        # the optional VM_HOST org variable overrides it.
         # Requires `sshpass` on the runner.
         env:
             VM_HOST: ${{ vars.VM_HOST }}
@@ -160,6 +162,7 @@ jobs:
             PVE_TOKEN: ${{ vars.PVE_TOKEN_ID }}=${{ secrets.PVE_TOKEN_SECRET }}
             PVE_NODE: ${{ needs.apply.outputs.pve_node }}
             VMID: ${{ needs.apply.outputs.vmid }}
+            MAC: ${{ needs.apply.outputs.mac }}
         steps:
             - name: Checkout
               uses: actions/checkout@v7
@@ -167,26 +170,8 @@ jobs:
             - name: Resolve VM IP
               run: |
                   if [[ -z "${VM_HOST}" ]]; then
-                    url="${PVE_API_URL%/}/api2/json/nodes/${PVE_NODE}/qemu/${VMID}/agent/network-get-interfaces"
-                    for i in $(seq 1 30); do
-                      VM_HOST=$(curl -fsSk -H "Authorization: PVEAPIToken=${PVE_TOKEN}" "${url}" 2>/dev/null | python3 -c "
-                  import sys, json
-                  try:
-                      ifs = json.load(sys.stdin)['data']['result']
-                  except Exception:
-                      sys.exit()
-                  for i in ifs:
-                      if i['name'] == 'lo' or i['name'].startswith(('docker', 'br-', 'veth')):
-                          continue
-                      for a in i.get('ip-addresses', []):
-                          if a['ip-address-type'] == 'ipv4':
-                              print(a['ip-address']); sys.exit()
-                  ") || true
-                      [[ -n "${VM_HOST}" ]] && break
-                      sleep 10
-                  done
+                    VM_HOST=$(scripts/find-vm-ip.sh)
                   fi
-                  [[ -n "${VM_HOST}" ]] || { echo "Could not read the VM IP from the guest agent; set the VM_HOST org variable." >&2; exit 1; }
                   echo "VM_HOST=${VM_HOST}" >> "$GITHUB_ENV"
 
             - name: Provision VM
