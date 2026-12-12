@@ -43,6 +43,11 @@ variable "vm_type" {
   type        = string
 }
 
+variable "base_domain" {
+  description = "Base domain for the Traefik hostnames (git.<d>, grafana.<d>, auth.<d>); passed to provisioning."
+  type        = string
+}
+
 variable "description" {
   description = "Human-readable VM description shown in Proxmox."
   type        = string

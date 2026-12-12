@@ -91,6 +91,10 @@ jobs:
     apply:
         needs: plan
         runs-on: [self-hosted]
+        outputs:
+            vmid: ${{ steps.tf.outputs.vmid }}
+            pve_node: ${{ steps.tf.outputs.pve_node }}
+            base_domain: ${{ steps.tf.outputs.base_domain }}
         # Pauses here and waits for a reviewer to approve before any step runs.
         # Configure required reviewers at: Settings → Environments → apply-approval
         environment: apply-approval
@@ -131,21 +135,59 @@ jobs:
             - name: Terraform apply
               run: terraform apply -input=false -auto-approve tfplan
 
+            - name: Read outputs
+              id: tf
+              run: |
+                  echo "vmid=$(terraform output -raw vmid)" >> "$GITHUB_OUTPUT"
+                  echo "pve_node=$(terraform output -raw pve_node)" >> "$GITHUB_OUTPUT"
+                  echo "base_domain=$(terraform output -raw base_domain)" >> "$GITHUB_OUTPUT"
+
     provision:
         needs: apply
         if: ${{ inputs.provision }}
         runs-on: [self-hosted]
-        # VM_USER / VM_PASSWORD are organisation secrets, VM_HOST and BASE_DOMAIN organisation variables.
+        # VM_USER / VM_PASSWORD are organisation secrets. The VM IP is read from the
+        # Proxmox qemu-guest-agent (installed by provision.sh; on a first run before
+        # the agent exists, set the optional VM_HOST org variable instead).
         # Requires `sshpass` on the runner.
         env:
             VM_HOST: ${{ vars.VM_HOST }}
             VM_USER: ${{ secrets.VM_USER }}
             VM_PASSWORD: ${{ secrets.VM_PASSWORD }}
-            BASE_DOMAIN: ${{ vars.BASE_DOMAIN }}
+            BASE_DOMAIN: ${{ needs.apply.outputs.base_domain }}
             SSHPASS: ${{ secrets.VM_PASSWORD }}
+            PVE_API_URL: ${{ vars.PVE_API_URL }}
+            PVE_TOKEN: ${{ vars.PVE_TOKEN_ID }}=${{ secrets.PVE_TOKEN_SECRET }}
+            PVE_NODE: ${{ needs.apply.outputs.pve_node }}
+            VMID: ${{ needs.apply.outputs.vmid }}
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+
+            - name: Resolve VM IP
+              run: |
+                  if [[ -z "${VM_HOST}" ]]; then
+                    url="${PVE_API_URL%/}/api2/json/nodes/${PVE_NODE}/qemu/${VMID}/agent/network-get-interfaces"
+                    for i in $(seq 1 30); do
+                      VM_HOST=$(curl -fsSk -H "Authorization: PVEAPIToken=${PVE_TOKEN}" "${url}" 2>/dev/null | python3 -c "
+                  import sys, json
+                  try:
+                      ifs = json.load(sys.stdin)['data']['result']
+                  except Exception:
+                      sys.exit()
+                  for i in ifs:
+                      if i['name'] == 'lo' or i['name'].startswith(('docker', 'br-', 'veth')):
+                          continue
+                      for a in i.get('ip-addresses', []):
+                          if a['ip-address-type'] == 'ipv4':
+                              print(a['ip-address']); sys.exit()
+                  ") || true
+                      [[ -n "${VM_HOST}" ]] && break
+                      sleep 10
+                  done
+                  fi
+                  [[ -n "${VM_HOST}" ]] || { echo "Could not read the VM IP from the guest agent; set the VM_HOST org variable." >&2; exit 1; }
+                  echo "VM_HOST=${VM_HOST}" >> "$GITHUB_ENV"
 
             - name: Provision VM
               run: |
@@ -157,4 +199,4 @@ jobs:
                   sshpass -e scp ${SSH_OPTS} -r scripts docker "${VM_USER}@${VM_HOST}:/tmp/vm-docker/"
                   # sudo reads the password from stdin; provision.sh gets the secrets via the environment.
                   sshpass -e ssh ${SSH_OPTS} "${VM_USER}@${VM_HOST}" \
-                    "sudo -S -p '' env VM_USER='${VM_USER}' VM_PASSWORD='${VM_PASSWORD}' BASE_DOMAIN='${BASE_DOMAIN:-lab.local}' bash /tmp/vm-docker/scripts/provision.sh" <<< "${VM_PASSWORD}"
+                    "sudo -S -p '' env VM_USER='${VM_USER}' VM_PASSWORD='${VM_PASSWORD}' BASE_DOMAIN='${BASE_DOMAIN}' bash /tmp/vm-docker/scripts/provision.sh" <<< "${VM_PASSWORD}"

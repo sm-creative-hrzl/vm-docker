@@ -23,3 +23,6 @@ vm_datastore_id        = "local-lvm"
 cloudinit_datastore_id = "local-lvm"
 network_bridge         = "vmbr0"
 vlan_id                = null
+
+# --- Apps -------------------------------------------------------------------
+base_domain = "lab.smcreative.ch"

@@ -6,7 +6,7 @@ set -euo pipefail
 
 : "${VM_USER:?VM_USER not set}"
 : "${VM_PASSWORD:?VM_PASSWORD not set}"
-BASE_DOMAIN="${BASE_DOMAIN:-lab.local}"
+BASE_DOMAIN="${BASE_DOMAIN:-lab.smcreative.ch}"
 STACK_DIR="${STACK_DIR:-/opt/homelab}"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 

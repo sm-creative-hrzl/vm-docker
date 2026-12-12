@@ -7,6 +7,16 @@ output "name" {
 }
 
 output "mac_address" {
-  description = "Use this to find the DHCP lease; set a reservation and put the IP in the VM_HOST org variable."
+  description = "MAC of the primary NIC (handy for a DHCP reservation)."
   value       = module.docker_host.mac_address
+}
+
+output "pve_node" {
+  description = "Proxmox node hosting the VM (used by the deploy workflow to query the guest agent)."
+  value       = var.pve_node
+}
+
+output "base_domain" {
+  description = "Base domain passed to scripts/provision.sh."
+  value       = var.base_domain
 }
