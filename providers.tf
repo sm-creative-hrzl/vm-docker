@@ -38,7 +38,7 @@ provider "proxmox" {
   insecure  = var.pve_tls_insecure
 
   ssh {
-    agent    = true
-    username = var.pve_ssh_username
+    username    = var.pve_ssh_username
+    private_key = var.pve_ssh_private_key
   }
 }

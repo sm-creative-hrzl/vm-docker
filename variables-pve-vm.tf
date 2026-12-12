@@ -36,6 +36,12 @@ variable "pve_ssh_username" {
   type        = string
 }
 
+variable "pve_ssh_private_key" {
+  description = "Private key (org secret PVE_SSH_PRIVATE_KEY via TF_VAR_pve_ssh_private_key) authorised for pve_ssh_username on the node. Needed to upload the autoinstall snippet."
+  type        = string
+  sensitive   = true
+}
+
 # --- VM ---------------------------------------------------------------------
 
 variable "vm_type" {

@@ -32,6 +32,7 @@ env:
     TF_VAR_pve_api_url: ${{ vars.PVE_API_URL }}
     TF_VAR_pve_token_id: ${{ vars.PVE_TOKEN_ID }}
     TF_VAR_pve_token_secret: ${{ secrets.PVE_TOKEN_SECRET }}
+    TF_VAR_pve_ssh_private_key: ${{ secrets.PVE_SSH_PRIVATE_KEY }}
     TF_VAR_vm_user: ${{ secrets.VM_USER }}
     TF_VAR_vm_password: ${{ secrets.VM_PASSWORD }}
     # MinIO backend credentials

@@ -1,4 +1,4 @@
-# pve_api_url, pve_token_id, pve_token_secret, vm_user and vm_password come from the workflow env (TF_VAR_*).
+# pve_api_url, pve_token_id, pve_token_secret, pve_ssh_private_key, vm_user and vm_password come from the workflow env (TF_VAR_*).
 
 # --- Proxmox ----------------------------------------------------------------
 pve_node         = "pve-nzxt"
