@@ -2,7 +2,15 @@ services:
   gitea:
     image: gitea/gitea:1.24
     restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
     environment:
+      GITEA__database__DB_TYPE: postgres
+      GITEA__database__HOST: db:5432
+      GITEA__database__NAME: gitea
+      GITEA__database__USER: gitea
+      GITEA__database__PASSWD: ${GITEA_DB_PASSWORD:?GITEA_DB_PASSWORD not set}
+      GITEA__security__INSTALL_LOCK: "true"
       GITEA__server__DOMAIN: git.${BASE_DOMAIN}
       GITEA__server__ROOT_URL: http://git.${BASE_DOMAIN}/
       GITEA__server__SSH_DOMAIN: git.${BASE_DOMAIN}
@@ -11,15 +19,29 @@ services:
       - gitea-data:/data
     ports:
       - "2222:22"
-    networks: [proxy]
+    networks: [proxy, default]
     labels:
       traefik.enable: "true"
       traefik.http.routers.gitea.rule: Host(`git.${BASE_DOMAIN}`)
       traefik.http.routers.gitea.entrypoints: web
       traefik.http.services.gitea.loadbalancer.server.port: "3000"
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gitea
+      POSTGRES_PASSWORD: ${GITEA_DB_PASSWORD:?GITEA_DB_PASSWORD not set}
+      POSTGRES_DB: gitea
+    volumes:
+      - gitea-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gitea"]
+      interval: 5s
+      retries: 10
 
 volumes:
   gitea-data:
+  gitea-db:
 
 networks:
   proxy:

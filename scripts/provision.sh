@@ -64,8 +64,12 @@ BASE_DOMAIN=${BASE_DOMAIN}
 AUTHENTIK_SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')
 AUTHENTIK_PG_PASS=$(openssl rand -base64 36 | tr -d '\n/+=')
 GRAFANA_ADMIN_PASSWORD=$(openssl rand -base64 18 | tr -d '\n/+=')
+GITEA_DB_PASSWORD=${GITEA_DB_PASSWORD:-$(openssl rand -base64 36 | tr -d '\n/+=')}
 ENV
 fi
+# Existing .env from an earlier run: add the Gitea DB password once.
+grep -q '^GITEA_DB_PASSWORD=' "$ENV_FILE" || \
+  echo "GITEA_DB_PASSWORD=${GITEA_DB_PASSWORD:-$(openssl rand -base64 36 | tr -d '\n/+=')}" >> "$ENV_FILE"
 
 docker network inspect proxy &>/dev/null || docker network create proxy
 

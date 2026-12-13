@@ -160,6 +160,7 @@ jobs:
             VM_HOST: ${{ vars.VM_HOST }}
             VM_USER: ${{ secrets.VM_USER }}
             VM_PASSWORD: ${{ secrets.VM_PASSWORD }}
+            GITEA_DB_PASSWORD: ${{ secrets.GITEA_DB_PASSWORD }}
             BASE_DOMAIN: ${{ needs.apply.outputs.base_domain }}
             SSHPASS: ${{ secrets.VM_PASSWORD }}
             PVE_API_URL: ${{ vars.PVE_API_URL }}
@@ -202,7 +203,7 @@ jobs:
 
             - name: Provision VM
               run: |
-                  for v in VM_HOST VM_USER VM_PASSWORD; do
+                  for v in VM_HOST VM_USER VM_PASSWORD GITEA_DB_PASSWORD; do
                     [[ -n "${!v}" ]] || { echo "Missing ${v} (organisation variable/secret)." >&2; exit 1; }
                   done
                   SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
@@ -210,4 +211,4 @@ jobs:
                   sshpass -e scp ${SSH_OPTS} -r scripts docker "${VM_USER}@${VM_HOST}:/tmp/vm-docker/"
                   # sudo reads the password from stdin; provision.sh gets the secrets via the environment.
                   sshpass -e ssh ${SSH_OPTS} "${VM_USER}@${VM_HOST}" \
-                    "sudo -S -p '' env VM_USER='${VM_USER}' VM_PASSWORD='${VM_PASSWORD}' BASE_DOMAIN='${BASE_DOMAIN}' bash /tmp/vm-docker/scripts/provision.sh" <<< "${VM_PASSWORD}"
+                    "sudo -S -p '' env VM_USER='${VM_USER}' VM_PASSWORD='${VM_PASSWORD}' GITEA_DB_PASSWORD='${GITEA_DB_PASSWORD}' BASE_DOMAIN='${BASE_DOMAIN}' bash /tmp/vm-docker/scripts/provision.sh" <<< "${VM_PASSWORD}"
