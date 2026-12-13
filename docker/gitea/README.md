@@ -27,6 +27,14 @@ Then:
 2. Sign in with the admin user.
 3. Add your SSH key under Settings → SSH Keys. Clone with `ssh://git@git.<BASE_DOMAIN>:2222/<user>/<repo>.git`.
 
+## Actions runner
+
+The `runner` service registers itself on first start using `RUNNER_TOKEN_GITEA` (org secret, passed by
+the deploy workflow to `provision.sh` and written to `/opt/homelab/.env`). Get the token in Gitea:
+Site Administration → Actions → Runners → Create new Runner. The registration is kept in the
+`runner-data` volume, so rotating the token later only matters for a fresh volume.
+Workflows use `runs-on: ubuntu-latest`. The runner mounts the Docker socket, so only run trusted repos on it.
+
 ## Optional
 
 - Close public sign-up: add `GITEA__service__DISABLE_REGISTRATION: "true"` to the `gitea` service and re-run `docker compose up -d`.

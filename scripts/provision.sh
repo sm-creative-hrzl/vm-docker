@@ -70,6 +70,10 @@ fi
 # Existing .env from an earlier run: add the Gitea DB password once.
 grep -q '^GITEA_DB_PASSWORD=' "$ENV_FILE" || \
   echo "GITEA_DB_PASSWORD=${GITEA_DB_PASSWORD:-$(openssl rand -base64 36 | tr -d '\n/+=')}" >> "$ENV_FILE"
+# Runner token (org secret): add once, or refresh if the secret changed.
+: "${RUNNER_TOKEN_GITEA:?RUNNER_TOKEN_GITEA not set}"
+sed -i '/^RUNNER_TOKEN_GITEA=/d' "$ENV_FILE"
+echo "RUNNER_TOKEN_GITEA=${RUNNER_TOKEN_GITEA}" >> "$ENV_FILE"
 
 docker network inspect proxy &>/dev/null || docker network create proxy
 

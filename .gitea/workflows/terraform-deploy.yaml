@@ -1,0 +1,216 @@
+name: terraform-deploy
+
+# Manual deployment workflow: plan → manual approval → apply.
+# Trigger this instead of relying on the plan workflow to chain into apply.
+
+on:
+    workflow_dispatch:
+        inputs:
+            var_file:
+                description: "Var file to pass to terraform (e.g. input.tfvars)"
+                required: false
+                default: "input.tfvars"
+                type: string
+            provision:
+                description: "After apply, wait for the unattended Ubuntu install, then run scripts/provision.sh on the VM over SSH"
+                required: false
+                default: true
+                type: boolean
+
+# Prevent overlapping applies from racing on the same state.
+concurrency:
+    group: terraform-apply
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+    actions: read
+
+env:
+    TF_IN_AUTOMATION: "true"
+    TF_VERSION: ${{ vars.TF_VERSION }}
+    TF_VAR_pve_api_url: ${{ vars.PVE_API_URL }}
+    TF_VAR_pve_token_id: ${{ vars.PVE_TOKEN_ID }}
+    TF_VAR_pve_token_secret: ${{ secrets.PVE_TOKEN_SECRET }}
+    TF_VAR_pve_ssh_private_key: ${{ secrets.PVE_SSH_PRIVATE_KEY }}
+    TF_VAR_vm_user: ${{ secrets.VM_USER }}
+    TF_VAR_vm_password: ${{ secrets.VM_PASSWORD }}
+    # MinIO backend credentials
+    AWS_ACCESS_KEY_ID: ${{ secrets.MINIO_ACCESS_KEY }}
+    AWS_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_KEY }}
+
+jobs:
+    plan:
+        runs-on: [self-hosted]
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Install Terraform
+              run: |
+                  TF_ZIP="terraform_${TF_VERSION}_linux_amd64.zip"
+                  curl -fsSL -o "/tmp/${TF_ZIP}" \
+                    "https://releases.hashicorp.com/terraform/${TF_VERSION}/${TF_ZIP}"
+                  mkdir -p "${HOME}/.local/bin"
+                  python3 -c "
+                  import zipfile, sys
+                  zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
+                  " "/tmp/${TF_ZIP}" "${HOME}/.local/bin"
+                  chmod +x "${HOME}/.local/bin/terraform"
+                  echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+
+            - name: Check backend credentials
+              run: |
+                  if [[ -z "${AWS_ACCESS_KEY_ID}" || -z "${AWS_SECRET_ACCESS_KEY}" ]]; then
+                    echo "Missing MinIO backend credentials. Configure MINIO_ACCESS_KEY and MINIO_SECRET_KEY as organisation variables/secrets." >&2
+                    exit 1
+                  fi
+
+            - name: Terraform init
+              run: terraform init -input=false
+
+            - name: Terraform validate
+              run: terraform validate
+
+            - name: Terraform plan
+              run: |
+                  VAR_FILE="${{ inputs.var_file }}"
+                  if [[ -z "${VAR_FILE}" ]]; then
+                    VAR_FILE="input.tfvars"
+                  fi
+                  EXTRA_ARGS=""
+                  if [[ -f "${VAR_FILE}" ]]; then
+                    EXTRA_ARGS="-var-file=${VAR_FILE}"
+                  fi
+                  terraform plan -input=false -out=tfplan ${EXTRA_ARGS}
+
+            - name: Upload plan artifact
+              uses: actions/upload-artifact@v3
+              with:
+                  name: tfplan-${{ github.run_id }}
+                  path: tfplan
+                  retention-days: 1
+
+    apply:
+        needs: plan
+        runs-on: [self-hosted]
+        outputs:
+            vmid: ${{ steps.tf.outputs.vmid }}
+            pve_node: ${{ steps.tf.outputs.pve_node }}
+            base_domain: ${{ steps.tf.outputs.base_domain }}
+            mac: ${{ steps.tf.outputs.mac }}
+        # Pauses here and waits for a reviewer to approve before any step runs.
+        # Configure required reviewers at: Settings → Environments → apply-approval
+        # Gitea ignores `environment:` (no approval gate); only trigger this deliberately.
+        environment: apply-approval
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ github.sha }}
+
+            - name: Install Terraform
+              run: |
+                  TF_ZIP="terraform_${TF_VERSION}_linux_amd64.zip"
+                  curl -fsSL -o "/tmp/${TF_ZIP}" \
+                    "https://releases.hashicorp.com/terraform/${TF_VERSION}/${TF_ZIP}"
+                  mkdir -p "${HOME}/.local/bin"
+                  python3 -c "
+                  import zipfile, sys
+                  zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
+                  " "/tmp/${TF_ZIP}" "${HOME}/.local/bin"
+                  chmod +x "${HOME}/.local/bin/terraform"
+                  echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+
+            - name: Check backend credentials
+              run: |
+                  if [[ -z "${AWS_ACCESS_KEY_ID}" || -z "${AWS_SECRET_ACCESS_KEY}" ]]; then
+                    echo "Missing MinIO backend credentials. Configure MINIO_ACCESS_KEY and MINIO_SECRET_KEY as organisation variables/secrets." >&2
+                    exit 1
+                  fi
+
+            - name: Terraform init
+              run: terraform init -input=false
+
+            - name: Download plan artifact
+              uses: actions/download-artifact@v3
+              with:
+                  name: tfplan-${{ github.run_id }}
+
+            - name: Terraform apply
+              run: terraform apply -input=false -auto-approve tfplan
+
+            - name: Read outputs
+              id: tf
+              run: |
+                  echo "vmid=$(terraform output -raw vmid)" >> "$GITHUB_OUTPUT"
+                  echo "pve_node=$(terraform output -raw pve_node)" >> "$GITHUB_OUTPUT"
+                  echo "base_domain=$(terraform output -raw base_domain)" >> "$GITHUB_OUTPUT"
+                  echo "mac=$(terraform output -raw mac_address)" >> "$GITHUB_OUTPUT"
+
+    provision:
+        needs: apply
+        if: ${{ inputs.provision }}
+        runs-on: [self-hosted]
+        # VM_USER / VM_PASSWORD are organisation secrets. The VM IP is looked up by
+        # scripts/find-vm-ip.sh (guest agent, else the runner's ARP table by MAC);
+        # the optional VM_HOST org variable overrides it. The OS itself is installed
+        # unattended from the autoinstall snippet created by Terraform.
+        # Requires `sshpass` on the runner.
+        env:
+            VM_HOST: ${{ vars.VM_HOST }}
+            VM_USER: ${{ secrets.VM_USER }}
+            VM_PASSWORD: ${{ secrets.VM_PASSWORD }}
+            GITEA_DB_PASSWORD: ${{ secrets.GITEA_DB_PASSWORD }}
+            RUNNER_TOKEN_GITEA: ${{ secrets.RUNNER_TOKEN_GITEA }}
+            BASE_DOMAIN: ${{ needs.apply.outputs.base_domain }}
+            SSHPASS: ${{ secrets.VM_PASSWORD }}
+            PVE_API_URL: ${{ vars.PVE_API_URL }}
+            PVE_TOKEN: ${{ vars.PVE_TOKEN_ID }}=${{ secrets.PVE_TOKEN_SECRET }}
+            PVE_NODE: ${{ needs.apply.outputs.pve_node }}
+            VMID: ${{ needs.apply.outputs.vmid }}
+            MAC: ${{ needs.apply.outputs.mac }}
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Wait for install and resolve VM IP
+              run: |
+                  # Unattended install: the live-server installer asks "Continue with
+                  # autoinstall? (yes|no)" on the console unless `autoinstall` is on the kernel
+                  # cmdline, so type "yes" (keys z,e,s: Swiss QWERTZ swaps y and z) until the installed system accepts our login.
+                  # Host keys differ between installer and installed OS, hence no known_hosts.
+                  SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5"
+                  sendkeys() {
+                    for k in z e s ret; do # QEMU sends US scancodes; the Swiss (QWERTZ) layout turns "z" into "y"
+                      curl -fsSk -X PUT -H "Authorization: PVEAPIToken=${PVE_TOKEN}" \
+                        --data-urlencode "key=${k}" \
+                        "${PVE_API_URL%/}/api2/json/nodes/${PVE_NODE}/qemu/${VMID}/sendkey" >/dev/null || true
+                    done
+                  }
+                  start=$(date +%s)
+                  for _ in $(seq 1 90); do # ~30 min
+                    ip="${VM_HOST:-$(TRIES=1 scripts/find-vm-ip.sh 2>/dev/null || true)}"
+                    if [[ -n "${ip}" ]] && sshpass -e ssh ${SSH_OPTS} "${VM_USER}@${ip}" true 2>/dev/null; then
+                      echo "VM_HOST=${ip}" >> "$GITHUB_ENV"
+                      echo "Installed system reachable at ${ip}"
+                      exit 0
+                    fi
+                    # after ~2 min the installer is past GRUB and waiting at the prompt
+                    (( $(date +%s) - start > 120 )) && sendkeys
+                    sleep 20
+                  done
+                  echo "Installed system never became reachable with VM_USER/VM_PASSWORD. Check the VM console." >&2
+                  exit 1
+
+            - name: Provision VM
+              run: |
+                  for v in VM_HOST VM_USER VM_PASSWORD GITEA_DB_PASSWORD RUNNER_TOKEN_GITEA; do
+                    [[ -n "${!v}" ]] || { echo "Missing ${v} (organisation variable/secret)." >&2; exit 1; }
+                  done
+                  SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+                  sshpass -e ssh ${SSH_OPTS} "${VM_USER}@${VM_HOST}" "rm -rf /tmp/vm-docker && mkdir -p /tmp/vm-docker"
+                  sshpass -e scp ${SSH_OPTS} -r scripts docker "${VM_USER}@${VM_HOST}:/tmp/vm-docker/"
+                  # sudo reads the password from stdin; provision.sh gets the secrets via the environment.
+                  sshpass -e ssh ${SSH_OPTS} "${VM_USER}@${VM_HOST}" \
+                    "sudo -S -p '' env VM_USER='${VM_USER}' VM_PASSWORD='${VM_PASSWORD}' GITEA_DB_PASSWORD='${GITEA_DB_PASSWORD}' RUNNER_TOKEN_GITEA='${RUNNER_TOKEN_GITEA}' BASE_DOMAIN='${BASE_DOMAIN}' bash /tmp/vm-docker/scripts/provision.sh" <<< "${VM_PASSWORD}"

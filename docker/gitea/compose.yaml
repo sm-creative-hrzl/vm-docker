@@ -25,6 +25,18 @@ services:
       traefik.http.routers.gitea.rule: Host(`git.${BASE_DOMAIN}`)
       traefik.http.routers.gitea.entrypoints: web
       traefik.http.services.gitea.loadbalancer.server.port: "3000"
+  runner:
+    image: gitea/act_runner:latest
+    restart: unless-stopped
+    depends_on: [gitea]
+    environment:
+      GITEA_INSTANCE_URL: http://gitea:3000
+      GITEA_RUNNER_REGISTRATION_TOKEN: ${RUNNER_TOKEN_GITEA:?RUNNER_TOKEN_GITEA not set}
+      GITEA_RUNNER_NAME: vm-runner
+      GITEA_RUNNER_LABELS: ubuntu-latest:docker://catthehacker/ubuntu:act-latest
+    volumes:
+      - runner-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
   db:
     image: postgres:17
     restart: unless-stopped
@@ -42,6 +54,7 @@ services:
 volumes:
   gitea-data:
   gitea-db:
+  runner-data:
 
 networks:
   proxy:
